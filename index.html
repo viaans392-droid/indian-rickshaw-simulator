@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Indian Rickshaw Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <!-- Damage / Pothole / Rain Screen Flash -->
+  <div id="damage-vignette"></div>
+
+  <!-- Nitro Speed Lines Overlay -->
+  <div id="nitro-lines"></div>
+
+  <!-- Floating World Speech Bubbles / Shout Container -->
+  <div id="shout-container"></div>
+
+  <!-- HUD Overlay (hidden until game starts) -->
+  <div id="hud" class="hidden">
+    <!-- Top Left: Small White Stats + Same-Theme Mission Card -->
+    <div class="hud-panel top-left">
+      <div class="tl-white-stats">
+        <div>earnings: <span id="cash-text">₹0</span></div>
+        <div>meter: <span id="meter-text">vacant</span></div>
+        <div>trips: <span id="trips-text">0</span> • missions: <span id="missions-text">0</span></div>
+        <div class="tl-sky">sky: <span id="weather-badge">golden hour</span></div>
+      </div>
+
+      <div id="mission-panel" class="mission-inline">
+        <div class="mission-header">
+          <span id="mission-title" class="mission-title">Morning Rush</span>
+          <span id="mission-reward" class="mission-reward">+₹150</span>
+        </div>
+        <div id="mission-desc" class="mission-desc">Complete 2 trips (0/2)</div>
+        <div class="bar-track"><div id="mission-bar" class="bar-fill mission-fill" style="width: 0%"></div></div>
+      </div>
+    </div>
+
+    <!-- Top Center: Condition + Coins Points (HP Removed) -->
+    <div class="top-center-bar">
+      <div class="cond-pill">
+        <span class="cond-label">CONDITION <strong id="car-text">100%</strong></span>
+        <div class="bar-track cond-track"><div id="car-bar" class="bar-fill car-fill" style="width: 100%"></div></div>
+      </div>
+      <div class="coins-pill">
+        <span class="coin-emoji">🪙</span>
+        <span id="coins-text">0</span>
+        <span id="combo-badge" class="combo-badge hidden">2x</span>
+      </div>
+      <div class="hud-icon-btns">
+        <button id="btn-sky" class="hud-icon-btn" title="Change Sky (R)">🌦️</button>
+        <button id="btn-cam" class="hud-icon-btn" title="Camera View (V)">📷</button>
+        <button id="btn-mute" class="hud-icon-btn" title="Mute/Unmute (M)">🔊</button>
+        <button id="btn-pause" class="hud-icon-btn" title="Pause (P)">⏸</button>
+      </div>
+    </div>
+
+    <!-- Top Right: Minimap & District -->
+    <div class="hud-panel top-right">
+      <div class="district-header">
+        <span class="dot-live"></span>
+        <span id="district-name">MARINE DRIVE</span>
+      </div>
+      <canvas id="minimap" width="136" height="136"></canvas>
+      <div class="minimap-legend">
+        <span><i class="leg-dot yellow"></i>Fare</span>
+        <span><i class="leg-dot green"></i>Drop</span>
+        <span><i class="leg-dot orange"></i>Hole</span>
+        <span><i class="leg-dot red"></i>Mob</span>
+      </div>
+    </div>
+
+    <!-- Active Trip Banner (below top-center pill) -->
+    <div id="trip-banner" class="trip-banner hidden">
+      <div id="trip-title" class="trip-title">DROP TO: GATEWAY OF INDIA</div>
+      <div class="trip-sub">
+        <span id="trip-dist">320m</span> • Mood: <span id="passenger-mood">CHILL 😊</span>
+      </div>
+    </div>
+
+    <!-- Interaction Prompt (Pickup / Repair) -->
+    <div id="action-prompt" class="action-prompt hidden">
+      <kbd>E</kbd> <span id="action-prompt-text">Pick up Passenger</span>
+    </div>
+
+    <!-- Bottom Right: Circular Speedometer + Nitro + Number Plate -->
+    <div class="bottom-right-cluster">
+      <div class="speed-circle">
+        <svg viewBox="0 0 120 120" class="speed-svg">
+          <circle cx="60" cy="60" r="50" class="dial-bg" />
+          <circle cx="60" cy="60" r="50" id="speed-arc" class="dial-arc" />
+        </svg>
+        <div class="speed-center">
+          <span id="speed-val">0</span>
+          <span class="speed-unit">KM/H</span>
+        </div>
+      </div>
+      <div class="br-meta">
+        <div class="nitro-mini">
+          <div class="stat-label" style="margin-bottom:2px;"><span>NITRO</span><span id="nitro-status">READY</span></div>
+          <div class="bar-track"><div id="nitro-bar" class="bar-fill nitro-fill" style="width: 100%"></div></div>
+        </div>
+        <div class="rage-mini">
+          <div class="stat-label" style="margin-bottom:2px;"><span>RAGE</span><span id="rage-status">CALM</span></div>
+          <div class="bar-track"><div id="rage-bar" class="bar-fill rage-fill" style="width: 0%"></div></div>
+        </div>
+        <div class="plate-badge">MH-01-CR-1947</div>
+      </div>
+    </div>
+
+    <!-- Bottom Center: Smallest Font White-Only Commands -->
+    <div class="bottom-commands">
+      WASD Ride • Shift Nitro • Space Brake • H Bell • E Bargain • V View • R Sky • 1 Speed(₹150) • 2 Armor(₹150) • 3 Fix(₹30)
+    </div>
+
+    <!-- First-Minute Visual Objective Guide (auto-hides after first drop-off or Skip) -->
+    <div id="first-min-guide" class="first-min-guide">
+      <span id="guide-step-text">🚲 Step 1: Pedal forward (W / ▲) to the waving Passenger!</span>
+      <button id="btn-skip-guide" class="onb-skip">Skip ✕</button>
+    </div>
+
+    <!-- Visual Skippable Onboarding Hint (fades out as soon as player moves) -->
+    <div id="onboarding-hint" class="onboarding-hint">
+      <div class="onb-keys onb-desktop">
+        <span class="onb-key">W A S D</span><span class="onb-lbl">Ride</span>
+        <span class="onb-key">E</span><span class="onb-lbl">Bargain</span>
+        <span class="onb-key">Shift</span><span class="onb-lbl">Nitro</span>
+      </div>
+      <div class="onb-keys onb-mobile">
+        <span class="onb-key">◀ ▶</span><span class="onb-lbl">Steer</span>
+        <span class="onb-key">▲ ▼</span><span class="onb-lbl">Pedal</span>
+        <span class="onb-key">⚡</span><span class="onb-lbl">Nitro</span>
+      </div>
+      <button id="btn-skip-onb" class="onb-skip">Skip ✕</button>
+    </div>
+
+    <!-- Mobile On-Screen Perpendicular Cross D-Pad & Action Buttons -->
+    <div id="touch-controls" class="touch-controls">
+      <div class="dpad-cross">
+        <button class="touch-btn dpad-up" data-key="w">▲</button>
+        <button class="touch-btn dpad-left" data-key="a">◀</button>
+        <div class="dpad-center"></div>
+        <button class="touch-btn dpad-right" data-key="d">▶</button>
+        <button class="touch-btn dpad-down" data-key="s">▼</button>
+      </div>
+      <div class="touch-right">
+        <button id="touch-ask-btn" class="touch-btn touch-ask" title="Ask Passenger / Bargain">💬</button>
+        <button class="touch-btn touch-nitro" data-key="shift">⚡</button>
+        <button class="touch-btn" data-key="h">🔔</button>
+        <button id="touch-upgrade-fix" class="touch-btn touch-fix" title="Repair ₹30">🔧</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bargaining Modal -->
+  <div id="bargain-modal" class="modal hidden">
+    <div class="modal-card bargain-card">
+      <div class="bargain-header">
+        <div class="passenger-avatar">🧑🏽‍💼</div>
+        <div>
+          <div class="bargain-tag">MUMBAI PASSENGER</div>
+          <h2 id="bargain-dest">Destination: Dadar TT</h2>
+        </div>
+      </div>
+      <p id="bargain-quote" class="bargain-quote">
+        "Bhaiya, Dadar chaloge? ₹140 de dunga, traffic mat dikhana!"
+      </p>
+      <div class="bargain-details">
+        <span>Distance: <strong id="bargain-dist">340m</strong></span>
+        <span>Offer: <strong id="bargain-offer">₹140</strong></span>
+        <span>Patience: <strong id="bargain-patience">Medium</strong></span>
+      </div>
+      <div class="bargain-actions">
+        <button id="btn-accept" class="btn btn-accept">
+          <span class="btn-title">Accept Fare</span>
+          <span id="btn-accept-sub" class="btn-sub">₹140 • Safe &amp; Chill</span>
+        </button>
+        <button id="btn-haggle" class="btn btn-haggle">
+          <span class="btn-title">Haggle (+40%)</span>
+          <span id="btn-haggle-sub" class="btn-sub">Ask ₹196 • Risky!</span>
+        </button>
+        <button id="btn-refuse" class="btn btn-refuse">
+          <span class="btn-title">Refuse</span>
+          <span class="btn-sub">"Aage badho!"</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Screen Overlay (hidden by default: CrazyGames Direct-to-Gameplay!) -->
+  <div id="start-screen" class="overlay-screen hidden">
+    <div class="start-card fun-landing">
+      <div class="bunting-bar"></div>
+      <div class="start-badge fun-badge">🚲 INDIAN CYCLE RICKSHAW • MUMBAI</div>
+      <h1 class="bubble-title">INDIAN RICKSHAW<br /><span>SIMULATOR</span></h1>
+      <div id="start-best-pill" class="start-best-pill hidden">🏆 Best Shift: <strong id="start-best-val">₹0</strong></div>
+
+      <div class="mode-select">
+        <label>CHOOSE CITY SKY</label>
+        <div class="mode-buttons">
+          <button class="mode-btn active" data-weather="sunset">🌅 Golden Hour</button>
+          <button class="mode-btn" data-weather="sunny">☀️ Sunny Noon</button>
+          <button class="mode-btn" data-weather="monsoon">🌧️ Monsoon</button>
+          <button class="mode-btn" data-weather="thunder">⛈️ Storm</button>
+          <button class="mode-btn" data-weather="fog">🌫️ Smog</button>
+          <button class="mode-btn" data-weather="night">🌙 Night</button>
+        </div>
+      </div>
+
+      <button id="btn-start" class="btn-primary-taxi fun-play-btn">PLAY! (CHALO!)</button>
+      <div class="bunting-bar"></div>
+    </div>
+  </div>
+
+  <!-- Pause Modal -->
+  <div id="pause-screen" class="overlay-screen hidden">
+    <div id="cg-profile-pill" class="cg-profile-pill hidden">
+      <img id="cg-avatar" class="cg-avatar hidden" alt="" />
+      <span id="cg-username">Guest</span>
+      <button id="btn-cg-login" class="cg-login-btn hidden">Login with CrazyGames</button>
+    </div>
+    <div class="start-card" style="width: min(360px, 90vw);">
+      <div class="taxi-stripe"></div>
+      <div class="start-badge">GAME PAUSED</div>
+      <h1 style="font-size: 26px;">TAKE A CHAI BREAK</h1>
+      <p id="pause-hint-text" class="start-desc" style="margin-bottom: 14px;">Press <strong>P</strong> to resume riding.</p>
+      <button id="btn-resume" class="btn-primary-taxi">RESUME SHIFT</button>
+      <button id="btn-pause-mute" class="btn-secondary-taxi">TOGGLE SOUND (M)</button>
+      <button id="btn-pause-restart" class="btn-secondary-taxi">RESTART SHIFT</button>
+      <div class="taxi-stripe"></div>
+    </div>
+  </div>
+
+  <!-- Game Over / Shift End Screen -->
+  <div id="gameover-screen" class="overlay-screen hidden">
+    <div class="start-card">
+      <div class="taxi-stripe"></div>
+      <div class="start-badge danger">SHIFT ENDED</div>
+      <h1 id="gameover-title">RICKSHAW WRECKED!</h1>
+      <p id="gameover-reason" class="start-desc">The angry crowd got the better of you.</p>
+      <div class="summary-stats">
+        <div><span>Total Earned</span><strong id="final-cash">₹0</strong></div>
+        <div><span>Best Shift</span><strong id="final-best">₹0</strong></div>
+        <div><span>Trips Done</span><strong id="final-trips">0</strong></div>
+      </div>
+      <button id="btn-revive" class="btn-primary-taxi hidden">🎥 WATCH AD TO REVIVE (+75%)</button>
+      <button id="btn-restart" class="btn-primary-taxi">DRIVE AGAIN</button>
+      <div class="taxi-stripe"></div>
+    </div>
+  </div>
+
+  <script type="module" src="js/game.js?v=rickshaw2"></script>
+</body>
+</html>
